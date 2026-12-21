@@ -22,9 +22,20 @@ until [[ $(ifconfig eth1 2>/dev/null) ]]; do
 done
 set -e
 
+# Query IMDS with an IMDSv2 session token; fall back to IMDSv1 if no token is returned.
+imds_get() {
+  local token
+  token=$(curl -s -m 5 --retry 3 -X PUT -H "X-aws-ec2-metadata-token-ttl-seconds: 60" http://169.254.169.254/latest/api/token) || token=""
+  if [[ -n "$token" ]]; then
+    curl -s -m 5 --retry 3 -H "X-aws-ec2-metadata-token: ${token}" "http://169.254.169.254/latest/$1" || true
+  else
+    curl -s -m 5 --retry 3 "http://169.254.169.254/latest/$1" || true
+  fi
+}
+
 if [[ $CLOUD_PROVIDER == "aws" ]]; then 
-  export HOSTNAME=$(curl -s http://169.254.169.254/latest/meta-data/local-hostname)
-  export HOST_IP=$(curl -s http://169.254.169.254/latest/meta-data/local-ipv4)
+  export HOSTNAME=$(imds_get meta-data/local-hostname)
+  export HOST_IP=$(imds_get meta-data/local-ipv4)
 fi
 
 [[ ! -n "$HOSTNAME" ]] && export HOSTNAME=$(hostname)
